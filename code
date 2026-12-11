@@ -1,0 +1,66 @@
+from pypdf import PdfReader
+from sentence_transformers import SentenceTransformer
+from sklearn.metrics.pairwise import cosine_similarity
+
+# Load a lightweight, fast semantic embedding model
+model = SentenceTransformer("all-MiniLM-L6-v2")
+
+def extract_pdf_text(pdf_path: str) -> str:
+    reader = PdfReader(pdf_path)
+    return " ".join(page.extract_text() or "" for page in reader.pages)
+
+def recommend_jobs(resume_text: str, jobs: list[dict], top_k: int = 3) -> list[dict]:
+    job_texts = [f"{j['title']} {j['skills']} {j['description']}" for j in jobs]
+    
+    # Encode resume and all job descriptions into vectors
+    resume_vec = model.encode([resume_text])
+    job_vecs = model.encode(job_texts)
+    
+    # Compute similarity scores
+    scores = cosine_similarity(resume_vec, job_vecs)[0]
+    
+    ranked = sorted(zip(jobs, scores), key=lambda x: x[1], reverse=True)
+    results = []
+    for job, score in ranked[:top_k]:
+        results.append({
+            "title": job["title"],
+            "company": job["company"],
+            "location": job["location"],
+            "match_score": round(float(score) * 100, 1),
+        })
+    return results
+
+if __name__ == "__main__":
+    # Replace with: sample_resume = extract_pdf_text("my_resume.pdf")
+    sample_resume = """
+    Python Backend Developer with 2 years of experience building REST APIs using FastAPI and Django.
+    Skilled in PostgreSQL, Docker, Redis, and deploying microservices on AWS.
+    """
+
+    job_listings = [
+        {
+            "title": "Backend Python Engineer",
+            "company": "TechNova",
+            "location": "Hyderabad (Hybrid)",
+            "skills": "Python, FastAPI, SQL, Docker, AWS",
+            "description": "Build scalable APIs and cloud microservices for fintech products.",
+        },
+        {
+            "title": "Frontend React Developer",
+            "company": "PixelCraft",
+            "location": "Bengaluru",
+            "skills": "React, TypeScript, Tailwind CSS, Figma",
+            "description": "Create responsive web interfaces and design systems.",
+        },
+        {
+            "title": "Data Engineer",
+            "company": "DataPulse",
+            "location": "Remote",
+            "skills": "Python, SQL, ETL pipelines, Spark, AWS",
+            "description": "Design data warehouses and automated ingestion workflows.",
+        },
+    ]
+
+    matches = recommend_jobs(sample_resume, job_listings)
+    for m in matches:
+        print(f"{m['title']} at {m['company']} ({m['location']}) — {m['match_score']}% match")
